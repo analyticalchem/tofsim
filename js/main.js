@@ -53,7 +53,7 @@ const EXAMPLES = { focus: {}, off: { on: false }, high: { volts: 1400 }, low: { 
 let scale = +(q.get('scale') || 1); const adapt = makeResolution(scale);
 function fitAll() { if (!state.riding) stage.fit(innerWidth, innerHeight, ['results', 'charts', 'settings', 'bar'].map((id) => $(id).getBoundingClientRect())); dirty = true; }
 function resize() { const r = Math.min(devicePixelRatio || 1, 2) * scale, w = Math.round(innerWidth * r), h = Math.round(innerHeight * r); renderer.setPixelRatio(1); renderer.setSize(w, h, false); post.resize(w, h); fitAll(); }
-const LABEL = { cut: 'A side cutaway of a reflectron: ions leave the pusher, and either turn around in the mirror and fly back to a detector, or pass straight under it to a second one. When each one lands is in the table.', ride: 'A ride with the ions from the pusher, either into the mirror, round, and back to the detector, or straight under the mirror to the linear detector.' };
+const LABEL = { cut: 'A side cutaway of a reflectron: ions leave the pusher, and either turn around in the mirror and fly back to a detector, or, with the mirror taken out, fly straight on to the linear detector. When each one lands is in the table.', ride: 'A ride with the ions from the pusher, either into the mirror, round, and back to the detector, or straight on to the linear detector.' };
 let chartsWereOpen = false;
 function setView(riding) {
   // The charts sit over the middle of the ride, so they close, and come back with the cutaway
@@ -81,7 +81,7 @@ document.querySelectorAll('#settings input').forEach((c) => c.addEventListener('
 addEventListener('keydown', (e) => { if (e.code === 'Space' && !e.target.closest?.('button, select, summary, input:not([type=range])')) { e.preventDefault(); setPlaying(!state.playing); } });
 if (matchMedia('(max-width: 700px)').matches) for (const id of ['settings', 'charts']) { $(id).open = false; $(id).name = 'panels'; }
 
-const where = (t) => { const f = shown[0]; return t < f.edges[1] ? 'Leaving the pusher' : f.fate === 'linear' ? (t < f.tMirror ? 'Flying toward the detector' : t < f.tEnd ? 'Passing under the mirror' : 'At the linear detector') : t < f.tMirror ? 'Flying to the mirror' : f.fate === 'back' ? (t < f.tEnd ? 'Inside the mirror' : 'At the back plate') : t < f.tTurn ? 'Slowing down in the mirror' : t < f.edges[3] ? 'Leaving the mirror' : t < f.tEnd ? 'Flying to the detector' : 'At the detector'; };
+const where = (t) => { const f = shown[0]; return t < f.edges[1] ? 'Leaving the pusher' : f.fate === 'linear' ? (t < f.tEnd ? 'Flying to the detector' : 'At the detector') : t < f.tMirror ? 'Flying to the mirror' : f.fate === 'back' ? (t < f.tEnd ? 'Inside the mirror' : 'At the back plate') : t < f.tTurn ? 'Slowing down in the mirror' : t < f.edges[3] ? 'Leaving the mirror' : t < f.tEnd ? 'Flying to the detector' : 'At the detector'; };
 function draw(now = 0) {
   const { t } = state; stage.place(flights, t); if (state.riding) stage.ride(shown, t, innerWidth, innerHeight);
   const names = set.masses.map((m) => `m/z ${m}`); if (!clear && $('charts').open) { drawSpectrum($('spectrum'), beams, CSS, names, t); drawHill($('hill'), mirrorV(), flights.map((f, i) => ({ x: f.at(t)[0], y: f.at(t)[1], color: CSS[i >> 1], fast: i % 2 })).filter((_, i) => set.show[i >> 1])); }

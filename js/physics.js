@@ -5,13 +5,13 @@
 const ACC = 1.602176634e-19 / 1.66053907e-27 * 1e-6;             // mm/us^2 for 1 V/mm and m/z 1
 const RAD = Math.PI / 180;
 export const DIM = {
-  // Pusher: an even field between a plate and a grid. The ions start halfway between them, at x, y, and the pusher turns about that
-  // point: up toward the mirror, or down to pass under it. half: from there to the plate and to the grid.
-  pusher: { x: -96, y: -15.4124, half: 3.947605, r: 6.52, up: 3 * RAD, down: -9.2 * RAD },
+  // Pusher: an even field between a plate and a grid. The ions start halfway between them, at x, y, and always leave at
+  // the same angle, tilt. half: from there to the plate and to the grid.
+  pusher: { x: -96, y: -15.4124, half: 3.947605, r: 6.52, tilt: 3 * RAD },
   mirror: 98, mirrorR: 19,                                       // entrance grid at 0, back plate here
-  // Detectors: x, y is a point behind the middle of the face; the face looks along tilt
+  // Detectors: the linear one is used, straight ahead, when the mirror and the other one are taken out. x, y is a point behind the middle of the face; the face looks along tilt
   detector: { x: -131.449, y: 9.9, tilt: -3 * RAD, face: 1.3183, r: 12.52 },
-  linear: { x: 119.3014, y: -50.2838, tilt: 170.8 * RAD, face: 1.3183, r: 12.52 }
+  linear: { x: 121.8081, y: -3.9976, tilt: 183 * RAD, face: 1.3183, r: 12.52 }
 };
 export const PUSH_V = 1600, MIRROR_V = 1200, SLOW_EV = 1;
 export const speed = (m, eV) => Math.sqrt(2 * eV * ACC / m);
@@ -26,12 +26,12 @@ const cover = (d, v, a) => { if (Math.abs(a) < 1e-9) return d / v; const q = v *
 
 /**
  * Fly one ion of mass m that starts with eV of energy toward the grid. mirrorV: voltage on the mirror's back plate. 0 is the linear
- * mode: the pusher aims down, and the ions fly straight under the mirror to the linear detector.
+ * mode: the mirror is taken out, and the ions fly straight on to the linear detector.
  * fate: 'detector', 'linear', 'back' (through the mirror onto its back plate) or 'missed'. turn: how deep it went into the mirror.
  * at(t) gives [x, y] at any time; it stays where it landed.
  */
 export function fly(m, eV, mirrorV = MIRROR_V) {
-  const k = ACC / m, S = DIM.pusher, tilt = mirrorV ? S.up : S.down, c = Math.cos(tilt), s = Math.sin(tilt), legs = [];
+  const k = ACC / m, S = DIM.pusher, c = Math.cos(S.tilt), s = Math.sin(S.tilt), legs = [];
   let tTurn, t = 0, x = S.x, y = S.y, vx = speed(m, eV) * c, vy = speed(m, eV) * s;
   const go = (dt, ax = 0, ay = 0) => { legs.push({ t, x, y, vx, vy, ax, ay }); x += vx * dt + ax * dt * dt / 2; y += vy * dt + ay * dt * dt / 2; vx += ax * dt; vy += ay * dt; t += dt; };
   const land = (E, fate, ...more) => {                           // straight on to a detector's face

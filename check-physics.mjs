@@ -7,7 +7,7 @@ for (const [m, eV, t, turn] of [[100, 1, 12.4991, 65.236], [100, 51, 12.4961, 69
 }
 for (const [m, eV, t] of [[100, 1, 5.60766], [100, 51, 5.40876], [110, 1, 5.88136], [110, 51, 5.67276]]) { const f = fly(m, eV, 0); ok(`linear, m/z ${m}, ${eV} eV: lands at ${f.tEnd.toFixed(5)} us (${t})`, f.fate === 'linear' && Math.abs(f.tEnd - t) < 2e-5); }
 ok('both modes start halfway between the plate and the grid', [1200, 0].every((V) => Math.hypot(fly(100, 1, V).at(0)[0] - DIM.pusher.x, fly(100, 1, V).at(0)[1] - DIM.pusher.y) < 1e-9) && Math.abs(potential(DIM.pusher.x, 0) - 800) < 1e-9);
-{ const f = fly(100, 1, 0); let low = 1e9; for (let t = 0; t < f.tEnd; t += .001) { const [x, y] = f.at(t); if (x > -2 && x < 100) low = Math.min(low, -24 - y); } ok(`linear ions clear the mirror by ${low.toFixed(1)} mm`, low > 5); }
+{ const a = fly(100, 1), b = fly(100, 1, 0); let off = 0; for (let t = 0; t < a.tMirror; t += .001) off = Math.max(off, Math.hypot(a.at(t)[0] - b.at(t)[0], a.at(t)[1] - b.at(t)[1])); ok('both modes leave at the same angle', off < 1e-9); }
 // Energy is conserved along a flight, and the pieces join
 const f = fly(100, 25), total = 25 + potential(f.at(0)[0], 1200); let worst = 0, jump = 0, was = f.at(0);
 for (let t = .001; t < f.tEnd - .001; t += .001) { if (f.edges.some((e) => Math.abs(e - t) < 2e-3)) { was = f.at(t); continue; } const [x, y] = f.at(t), a = f.at(t - 1e-5), b = f.at(t + 1e-5), v = Math.hypot(b[0] - a[0], b[1] - a[1]) / 2e-5, E = .5 * 100 * v * v / (speed(1, 1) ** 2 / 2); worst = Math.max(worst, Math.abs(E + potential(x, 1200, y) - total)); jump = Math.max(jump, Math.hypot(x - was[0], y - was[1])); was = [x, y]; }

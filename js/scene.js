@@ -6,7 +6,7 @@ import { ION_VERT, ION_FRAG, PATH_VERT, PATH_FRAG, GRID_VERT, GRID_FRAG } from '
 
 const PI = Math.PI, V = (x, y, z = 0) => new THREE.Vector3(x, y, z);
 const RINGS = 13, RING_W = 5;                 // rings that make the mirror's even field; only their number and width are for looks
-const TUBE_R = 70, TUBE = [-168, 160];        // the lit chamber, only for the ride
+const TUBE_R = 46, TUBE = [-168, 160];        // the lit chamber, only for the ride
 
 /** A disc or ring around the x axis, from r0 to r1 and u0 to u1. half: only the part behind z = 0. Returns [metal, cut faces]. */
 function solid(r0, r1, u0, u1, half) {
@@ -48,14 +48,14 @@ export function makeScene(colors, labels) {
   const wires = (uPitch) => new THREE.ShaderMaterial({ vertexShader: GRID_VERT, fragmentShader: GRID_FRAG, uniforms: { uPitch: { value: uPitch } }, transparent: true, depthWrite: false, side: THREE.DoubleSide });
 
   // ── Parts ──
-  const S = D.pusher, E = D.detector, F = D.linear, RIM = E.r + 2.7, pushers = [], M = D.mirror, R = D.mirrorR, step = M / (RINGS + 1);
+  const S = D.pusher, E = D.detector, F = D.linear, RIM = E.r + 2.7, swaps = [[], []], M = D.mirror, R = D.mirrorR, step = M / (RINGS + 1);
   for (const [group, half] of [[halves, true], [whole, false]]) {
     const place = (x, y, tilt) => { const g = new THREE.Group(); g.position.set(x, y, 0); g.rotation.z = tilt; group.add(g); return g; };
     const add = (g, m, r0, r1, u0, u1) => { const [skin, cut] = solid(r0, r1, u0, u1, half); g.add(new THREE.Mesh(skin, m)); if (half) g.add(new THREE.Mesh(cut, cutFace)); };
     const grid = (g, r, u, pitch) => { const m = new THREE.Mesh(solid(0, r, u, u, half)[0], wires(pitch)); m.renderOrder = 1; g.add(m); };
-    const pusher = place(S.x, S.y, S.up), mirror = place(0, 0, 0); pushers.push(pusher);
-    for (const { x, y, tilt, face, r } of [E, F]) {
-      const g = place(x, y, tilt), thick = 1.3;
+    const pusher = place(S.x, S.y, S.tilt), mirror = place(0, 0, 0); swaps[0].push(mirror);
+    for (const [n, { x, y, tilt, face, r }] of [E, F].entries()) {
+      const g = place(x, y, tilt), thick = 1.3; swaps[n].push(g);
       for (const [u, slant] of [[face, SLANT], [face - thick - .35, -SLANT]]) { const [skin, cut] = solid(0, r, u - thick, u, half); g.add(new THREE.Mesh(mcpUV(skin), plateFace)); if (half) g.add(new THREE.Mesh(mcpUV(cut, slant), plateCut)); }
       add(g, nickel, 0, r - .6, face - 4.6, face - 4); add(g, steel, r + .03, RIM, face - 5.2, face + .8); add(g, steel, r - .7, r + .1, face + .2, face + .8);
       for (let i = 0; i < 8; i++) { const a = (i + .5) * PI / 4, q = Math.sin(a) * (r + 1.5); if (half && q > 0) continue; const s = new THREE.Mesh(new THREE.CylinderGeometry(.62, .62, .5, 20).rotateZ(PI / 2), nickel); s.position.set(face + 1.05, Math.cos(a) * (r + 1.5), q); g.add(s); }
@@ -69,7 +69,7 @@ export function makeScene(colors, labels) {
   const tube = new THREE.Mesh(new THREE.CylinderGeometry(TUBE_R, TUBE_R, TUBE[1] - TUBE[0], 96, 1, false).rotateZ(PI / 2).translate((TUBE[0] + TUBE[1]) / 2, 0, 0), std(.035, .04, .05, { metalness: .4, roughness: .7, side: THREE.BackSide }));
   whole.add(tube);
   const spots = []; for (let x = TUBE[0] + 14; x < TUBE[1] - 8; x += 24) for (let k = 0; k < 4; k++) spots.push([x, (k + .5) * PI / 2]);
-  for (const [w, l, lift, m] of [[13, 18, .3, std(.30, .31, .32, { metalness: 1, roughness: .4 })], [11, 16, .5, new THREE.MeshBasicMaterial({ color: new THREE.Color(.62, .72, .9), side: THREE.DoubleSide })]]) {
+  for (const [w, l, lift, m] of [[8.4, 18, .3, std(.30, .31, .32, { metalness: 1, roughness: .4 })], [6.4, 16, .5, new THREE.MeshBasicMaterial({ color: new THREE.Color(.62, .72, .9), side: THREE.DoubleSide })]]) {
     const p = new THREE.InstancedMesh(new THREE.PlaneGeometry(l, w), m, spots.length), o = new THREE.Object3D(); o.rotation.order = 'XYZ';
     spots.forEach(([x, a], i) => { o.position.set(x, (TUBE_R - lift - .3) * Math.cos(a), (TUBE_R - lift - .3) * Math.sin(a)); o.rotation.set(a + PI / 2, 0, 0); o.updateMatrix(); p.setMatrixAt(i, o.matrix); }); whole.add(p);
   }
@@ -110,14 +110,14 @@ export function makeScene(colors, labels) {
     flights.forEach((f, i) => { const [x, y] = f.at(t); dots[i].position.set(x, y, 0); });
     lines.forEach((l, n) => { l.material.uniforms.uNow.value = t >= lead[n].tEnd ? 1e9 : t; });
   }
-  /** Aim the pusher: up at the mirror, or down to pass under it. */
+  /** Linear mode takes out the mirror and its detector and puts the linear detector in. */
   let linear = false;
-  const setLinear = (on) => { linear = on; for (const g of pushers) g.rotation.z = on ? S.down : S.up; };
+  const setLinear = (on) => { linear = on; swaps.forEach((parts, n) => { for (const g of parts) g.visible = on === (n === 1); }); };
 
   // ── The cutaway's camera: fixed, with the picture fitted to the space the panels leave free ──
-  const cutCam = new THREE.PerspectiveCamera(), target = V(-8, -20);
-  const names = [['Pusher', S.x, S.y - S.r - 4], ['Mirror', M * .35, R + RING_W], ['Detector', E.x, E.y + RIM], ['Linear detector', F.x, F.y - RIM], ['Back plate', M, R + RING_W]].map(([text, x, y]) => { const el = document.createElement('span'); el.textContent = text; el.className = y < 0 ? 'below' : 'above'; labels.append(el); return { at: V(x, y), el }; });
-  const setNames = (hitsBack) => { names[1].el.textContent = linear ? 'Mirror, not used' : 'Mirror'; names[2].el.textContent = linear ? 'Detector, not used' : 'Detector'; names[3].el.textContent = linear ? 'Linear detector' : 'Linear detector, not used'; names[4].el.hidden = !hitsBack; };
+  const cutCam = new THREE.PerspectiveCamera(), target = V(-8, 0);
+  const names = [['Pusher', S.x, S.y - S.r - 4], ['Mirror', M * .35, R + RING_W], ['Detector', E.x, E.y + RIM], ['Linear detector', F.x, F.y + RIM], ['Back plate', M, R + RING_W]].map(([text, x, y]) => { const el = document.createElement('span'); el.textContent = text; el.className = y < 0 ? 'below' : 'above'; labels.append(el); return { at: V(x, y), el }; });
+  const setNames = (hitsBack) => [true, !linear, !linear, linear, hitsBack].forEach((on, i) => { names[i].el.hidden = !on; });
   const H = R + RING_W, corners = [];
   for (const x of [0, M + 1.8]) corners.push(V(x, H), V(x, -H), V(x, 0, -H)); for (const { x, y } of [E, F]) for (const u of [-5, 3]) for (const s of [1, -1]) corners.push(V(x + u, y + s * RIM)); corners.push(V(S.x - 6, S.y - S.r - 2));
   function outlineAt(roll) {
@@ -145,16 +145,14 @@ export function makeScene(colors, labels) {
   function ride(flights, t, w, h) {
     const back = flights.filter((f) => f.fate !== 'back'), group = back.length ? back : flights, mean = (g) => group.reduce((s, f) => s + g(f), 0) / group.length;       // follow the ions that turn, if any do
     const x = mean((f) => f.at(t)[0]), y = mean((f) => f.at(t)[1]), p = V(0, 0), look = V(x, y); let off = 1 - smootherstep(x, S.x + 6, -48);
-    if (linear) {                                                // straight behind, low and a little to one side, so the camera passes under the mirror too
-      const c = Math.cos(S.down), s = Math.sin(S.down); p.set(x - 24 * c, y - 24 * s + 2, 7); look.set(x + 10 * c, y + 10 * s, 0);
-    } else {
-      let around = 0;
-      if (back.length) { const turn = mean((f) => f.tTurn), half = (turn - mean((f) => f.tMirror)) * .42; around = PI * smootherstep(t, turn - half, turn + half); }
-      const side = Math.sin(around), far = lerp(lerp(24, 36, around / PI), 14.5, side);
-      p.set(Math.min(x - far * Math.cos(around), M - 5), y + lerp(5, 3.5, side), far * side * .98);       // never past the back plate, which would hide the ions
+    let around = 0;                                              // 0: behind the ions on the way out; pi: behind them on the way back
+    if (!linear && back.length) { const turn = mean((f) => f.tTurn), half = (turn - mean((f) => f.tMirror)) * .42; around = PI * smootherstep(t, turn - half, turn + half); }
+    const side = Math.sin(around), far = lerp(lerp(24, 36, around / PI), 14.5, side);
+    p.set(x - far * Math.cos(around), y + lerp(5, 3.5, side), far * side * .98); look.x += 10 * Math.cos(around);
+    if (!linear) {
+      p.x = Math.min(p.x, M - 5);                                // never past the back plate, which would hide the ions
       const reach = Math.hypot(p.y, p.z), room = R - 3; if (p.x > -3 && reach > room) { p.y *= room / reach; p.z *= room / reach; }      // nor out through the rings
       if (t > mean((f) => f.tMirror)) off = 0;
-      look.x += 10 * Math.cos(around) * (1 - off);
     }
     p.lerp(V(x + 6, y + 15, 26), off); look.lerp(V(x, y), off);       // start beside the pusher, and drop in behind the ions once they have left it
     rideCam.position.copy(p); rideCam.up.set(0, 1, 0); rideCam.lookAt(look);
