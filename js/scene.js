@@ -6,7 +6,7 @@ import { ION_VERT, ION_FRAG, PATH_VERT, PATH_FRAG, GRID_VERT, GRID_FRAG } from '
 
 const PI = Math.PI, V = (x, y, z = 0) => new THREE.Vector3(x, y, z);
 const RINGS = 13, RING_W = 5;                 // rings that make the mirror's even field; only their number and width are for looks
-const TUBE_R = 46, TUBE = [-212, 128];        // the lit chamber, only for the ride
+const TUBE_R = 70, TUBE = [-168, 160];        // the lit chamber, only for the ride
 
 /** A disc or ring around the x axis, from r0 to r1 and u0 to u1. half: only the part behind z = 0. Returns [metal, cut faces]. */
 function solid(r0, r1, u0, u1, half) {
@@ -20,32 +20,56 @@ function solid(r0, r1, u0, u1, half) {
   return [skin, cut].map(({ pos, nor, idx }) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setIndex(idx); return g; });
 }
 
+// ── Microchannel plates: two thin glass plates full of tiny tilted channels, their tilts opposed, in a metal ring with an anode behind ──
+const PITCH = .8, SLANT = .27;                // mm between channels: far coarser than the real thing, so they can be seen
+function mcpTextures() {
+  const paint = (w, h, f) => { const c = document.createElement('canvas'); c.width = w; c.height = h; f(c.getContext('2d')); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; t.colorSpace = THREE.SRGBColorSpace; return t; };
+  const face = paint(128, 222, (g) => {
+    g.fillStyle = '#b9bcc6'; g.fillRect(0, 0, 128, 222);
+    for (const [x, y] of [[64, 111], [0, 0], [128, 0], [0, 222], [128, 222]]) { g.fillStyle = '#4b5060'; g.beginPath(); g.arc(x, y, 50, 0, 7); g.fill(); g.fillStyle = '#0b0d13'; g.beginPath(); g.arc(x, y - 7, 43, 0, 7); g.fill(); }
+  });
+  const side = paint(8, 64, (g) => { g.fillStyle = '#c3c6cf'; g.fillRect(0, 0, 8, 64); g.fillStyle = '#12141b'; g.fillRect(0, 12, 8, 40); });
+  return { face, side };
+}
+/** Lay the textures out by position, so every channel is the same size. */
+function mcpUV(g, slant) {
+  const p = g.attributes.position, uv = new Float32Array(p.count * 2);
+  for (let i = 0; i < p.count; i++) uv.set(slant === undefined ? [p.getZ(i) / PITCH, p.getY(i) / PITCH / Math.sqrt(3)] : [.5, (p.getY(i) + slant * p.getX(i)) / PITCH], i * 2);
+  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); return g;
+}
+
 /** colors: one per mass. labels: the element that holds the parts' names. */
 export function makeScene(colors, labels) {
   const scene = new THREE.Scene(), halves = new THREE.Group(), whole = new THREE.Group(); scene.add(halves, whole);
   scene.background = new THREE.Color(.018, .021, .026);
   const std = (r, g, b, o) => new THREE.MeshStandardMaterial({ color: new THREE.Color(r, g, b), side: THREE.DoubleSide, ...o });
-  const steel = std(.68, .66, .63, { metalness: 1, roughness: .26 }), nickel = std(.66, .60, .50, { metalness: 1, roughness: .36 }), cutFace = std(.13, .16, .20, { roughness: .75 });
-  const sensor = std(.12, .34, .55, { roughness: .5, emissive: new THREE.Color(.02, .09, .16) }), backPlate = steel.clone();
+  const steel = std(.68, .66, .63, { metalness: 1, roughness: .34 }), nickel = std(.66, .60, .50, { metalness: 1, roughness: .36 }), cutFace = std(.13, .16, .20, { roughness: .75 });
+  const mcp = mcpTextures(), plateFace = std(1, 1, 1, { map: mcp.face, metalness: .45, roughness: .32 }), plateCut = std(1, 1, 1, { map: mcp.side, metalness: .2, roughness: .5 });
   const wires = (uPitch) => new THREE.ShaderMaterial({ vertexShader: GRID_VERT, fragmentShader: GRID_FRAG, uniforms: { uPitch: { value: uPitch } }, transparent: true, depthWrite: false, side: THREE.DoubleSide });
 
   // ── Parts ──
-  const S = D.source, E = D.detector, M = D.mirror, R = D.mirrorR, step = M / (RINGS + 1);
+  const S = D.pusher, E = D.detector, F = D.linear, RIM = E.r + 2.7, pushers = [], M = D.mirror, R = D.mirrorR, step = M / (RINGS + 1);
   for (const [group, half] of [[halves, true], [whole, false]]) {
     const place = (x, y, tilt) => { const g = new THREE.Group(); g.position.set(x, y, 0); g.rotation.z = tilt; group.add(g); return g; };
     const add = (g, m, r0, r1, u0, u1) => { const [skin, cut] = solid(r0, r1, u0, u1, half); g.add(new THREE.Mesh(skin, m)); if (half) g.add(new THREE.Mesh(cut, cutFace)); };
     const grid = (g, r, u, pitch) => { const m = new THREE.Mesh(solid(0, r, u, u, half)[0], wires(pitch)); m.renderOrder = 1; g.add(m); };
-    const source = place(S.x, S.y, S.tilt), mirror = place(0, 0, 0), detector = place(E.x, E.y, E.tilt);
-    add(source, nickel, 0, S.r, S.repeller - 1.4, S.repeller); add(source, nickel, S.r - .4, S.r + 1.4, S.grid - .5, S.grid + .5); grid(source, S.r - .4, S.grid, .8);
+    const pusher = place(S.x, S.y, S.up), mirror = place(0, 0, 0); pushers.push(pusher);
+    for (const { x, y, tilt, face, r } of [E, F]) {
+      const g = place(x, y, tilt), thick = 1.3;
+      for (const [u, slant] of [[face, SLANT], [face - thick - .35, -SLANT]]) { const [skin, cut] = solid(0, r, u - thick, u, half); g.add(new THREE.Mesh(mcpUV(skin), plateFace)); if (half) g.add(new THREE.Mesh(mcpUV(cut, slant), plateCut)); }
+      add(g, nickel, 0, r - .6, face - 4.6, face - 4); add(g, steel, r + .03, RIM, face - 5.2, face + .8); add(g, steel, r - .7, r + .1, face + .2, face + .8);
+      for (let i = 0; i < 8; i++) { const a = (i + .5) * PI / 4, q = Math.sin(a) * (r + 1.5); if (half && q > 0) continue; const s = new THREE.Mesh(new THREE.CylinderGeometry(.62, .62, .5, 20).rotateZ(PI / 2), nickel); s.position.set(face + 1.05, Math.cos(a) * (r + 1.5), q); g.add(s); }
+    }
+    add(pusher, nickel, 0, S.r + 1.4, -S.half - 1.4, -S.half); add(pusher, nickel, S.r - .4, S.r + 1.4, S.half - .5, S.half + .5); grid(pusher, S.r - .4, S.half, .8);
     add(mirror, nickel, R, R + RING_W, -.8, .8); grid(mirror, R, 0, 1.6);
     for (let i = 1; i <= RINGS; i++) add(mirror, steel, R, R + RING_W, i * step - .8, i * step + .8);
-    add(mirror, backPlate, 0, R + RING_W, M, M + 1.8); add(detector, sensor, 0, E.r, 0, E.face);
+    add(mirror, steel, 0, R + RING_W, M, M + 1.8);
   }
   // The chamber: a dark tube with rows of light panels, so the ride has something to move past
   const tube = new THREE.Mesh(new THREE.CylinderGeometry(TUBE_R, TUBE_R, TUBE[1] - TUBE[0], 96, 1, false).rotateZ(PI / 2).translate((TUBE[0] + TUBE[1]) / 2, 0, 0), std(.035, .04, .05, { metalness: .4, roughness: .7, side: THREE.BackSide }));
   whole.add(tube);
   const spots = []; for (let x = TUBE[0] + 14; x < TUBE[1] - 8; x += 24) for (let k = 0; k < 4; k++) spots.push([x, (k + .5) * PI / 2]);
-  for (const [w, l, lift, m] of [[8.4, 18, .3, std(.30, .31, .32, { metalness: 1, roughness: .4 })], [6.4, 16, .5, new THREE.MeshBasicMaterial({ color: new THREE.Color(.62, .72, .9), side: THREE.DoubleSide })]]) {
+  for (const [w, l, lift, m] of [[13, 18, .3, std(.30, .31, .32, { metalness: 1, roughness: .4 })], [11, 16, .5, new THREE.MeshBasicMaterial({ color: new THREE.Color(.62, .72, .9), side: THREE.DoubleSide })]]) {
     const p = new THREE.InstancedMesh(new THREE.PlaneGeometry(l, w), m, spots.length), o = new THREE.Object3D(); o.rotation.order = 'XYZ';
     spots.forEach(([x, a], i) => { o.position.set(x, (TUBE_R - lift - .3) * Math.cos(a), (TUBE_R - lift - .3) * Math.sin(a)); o.rotation.set(a + PI / 2, 0, 0); o.updateMatrix(); p.setMatrixAt(i, o.matrix); }); whole.add(p);
   }
@@ -79,20 +103,23 @@ export function makeScene(colors, labels) {
       P.needsUpdate = Q.needsUpdate = T.needsUpdate = A.needsUpdate = true;
     });
   }
+  /** Which masses to draw: one true or false per mass. The paths go when nothing is drawn. */
+  const setShown = (on) => { dots.forEach((d, i) => { d.visible = on[i >> 1]; }); lines.forEach((l) => { l.visible = on.some(Boolean); }); };
   /** Put the ions where they are at time t. flights: in the order of the results table. */
   function place(flights, t) {
     flights.forEach((f, i) => { const [x, y] = f.at(t); dots[i].position.set(x, y, 0); });
     lines.forEach((l, n) => { l.material.uniforms.uNow.value = t >= lead[n].tEnd ? 1e9 : t; });
   }
-  /** The back plate is the detector when the mirror is off. */
-  const setBack = (detecting) => { for (const k of ['color', 'emissive']) backPlate[k].copy((detecting ? sensor : steel)[k]); backPlate.metalness = detecting ? 0 : 1; };
+  /** Aim the pusher: up at the mirror, or down to pass under it. */
+  let linear = false;
+  const setLinear = (on) => { linear = on; for (const g of pushers) g.rotation.z = on ? S.down : S.up; };
 
   // ── The cutaway's camera: fixed, with the picture fitted to the space the panels leave free ──
-  const cutCam = new THREE.PerspectiveCamera(), target = V(-46, 0);
-  const names = [['Ion source', S.x + 4, S.y - S.r - 1.4], ['Mirror', M * .35, R + RING_W], ['Detector', E.x, E.y + E.r], ['Back plate', M, R + RING_W]].map(([text, x, y]) => { const el = document.createElement('span'); el.textContent = text; el.className = y < 0 ? 'below' : 'above'; labels.append(el); return { at: V(x, y), el }; });
-  const setNames = (off, hitsBack) => { names[1].el.textContent = off ? 'Mirror, off' : 'Mirror'; names[2].el.textContent = off ? 'Detector, not used' : 'Detector'; names[3].el.hidden = !hitsBack && !off; names[3].el.textContent = off ? 'Back plate (detector)' : 'Back plate'; };
+  const cutCam = new THREE.PerspectiveCamera(), target = V(-8, -20);
+  const names = [['Pusher', S.x, S.y - S.r - 4], ['Mirror', M * .35, R + RING_W], ['Detector', E.x, E.y + RIM], ['Linear detector', F.x, F.y - RIM], ['Back plate', M, R + RING_W]].map(([text, x, y]) => { const el = document.createElement('span'); el.textContent = text; el.className = y < 0 ? 'below' : 'above'; labels.append(el); return { at: V(x, y), el }; });
+  const setNames = (hitsBack) => { names[1].el.textContent = linear ? 'Mirror, not used' : 'Mirror'; names[2].el.textContent = linear ? 'Detector, not used' : 'Detector'; names[3].el.textContent = linear ? 'Linear detector' : 'Linear detector, not used'; names[4].el.hidden = !hitsBack; };
   const H = R + RING_W, corners = [];
-  for (const x of [0, M + 1.8]) corners.push(V(x, H), V(x, -H), V(x, 0, -H)); for (const s of [1, -1]) corners.push(V(E.x - 1, E.y + s * E.r), V(E.x + 1, E.y + s * E.r)); corners.push(V(S.x - 1, S.y - S.r));
+  for (const x of [0, M + 1.8]) corners.push(V(x, H), V(x, -H), V(x, 0, -H)); for (const { x, y } of [E, F]) for (const u of [-5, 3]) for (const s of [1, -1]) corners.push(V(x + u, y + s * RIM)); corners.push(V(S.x - 6, S.y - S.r - 2));
   function outlineAt(roll) {
     cutCam.position.set(-10, 170, 430); cutCam.up.set(0, 1, 0); cutCam.lookAt(target); cutCam.rotateZ(roll); cutCam.updateMatrixWorld();
     const p = corners.map((c) => c.clone().applyMatrix4(cutCam.matrixWorldInverse)), x = p.map((c) => -c.x / c.z), y = p.map((c) => -c.y / c.z);
@@ -110,23 +137,30 @@ export function makeScene(colors, labels) {
     outlineAt(o.roll); cutCam.near = near; cutCam.far = 1200;
     cutCam.projectionMatrix.makePerspective(left * near, (left + w / k) * near, top * near, (top - h / k) * near, near, 1200); cutCam.projectionMatrixInverse.copy(cutCam.projectionMatrix).invert();
     lines.forEach((l, i) => { l.material.uniforms.uR.value = 1 / mm; l.material.uniforms.uDash.value = i * 14 / mm; }); dotSize = 6 * Math.max(.8, 5.5 / mm);
-    for (const { at, el } of names) { const p = at.clone().project(cutCam), half = el.offsetWidth / 2 + 4; el.style.left = `${Math.min(Math.max((p.x + 1) / 2 * w, half), w - half)}px`; el.style.top = `${(1 - p.y) / 2 * h}px`; }
+    for (const { at, el } of names) { const p = at.clone().project(cutCam), half = el.offsetWidth / 2 + 4; el.style.left = `${Math.min(Math.max((p.x + 1) / 2 * w, l + half), r - half)}px`; el.style.top = `${(1 - p.y) / 2 * h}px`; }
   }
 
   // ── The ride's camera: behind the ions, swinging round past them as they turn in the mirror ──
   const rideCam = new THREE.PerspectiveCamera(72, 1, .2, 800); let dotSize = 6; const { smootherstep, lerp } = THREE.MathUtils;
   function ride(flights, t, w, h) {
     const back = flights.filter((f) => f.fate !== 'back'), group = back.length ? back : flights, mean = (g) => group.reduce((s, f) => s + g(f), 0) / group.length;       // follow the ions that turn, if any do
-    const x = mean((f) => f.at(t)[0]), y = mean((f) => f.at(t)[1]); let around = 0;
-    if (back.length) { const turn = mean((f) => f.tTurn), half = (turn - mean((f) => f.tMirror)) * .42; around = PI * smootherstep(t, turn - half, turn + half); }
-    const side = Math.sin(around), far = lerp(lerp(24, 36, around / PI), 14.5, side), p = V(x - far * Math.cos(around), y + lerp(5, 3.5, side), far * side * .98);
-    // Start beside the source, and drop in behind the ions once they have left it
-    const off = t > mean((f) => f.tMirror) ? 0 : 1 - smootherstep(x, S.x + 12, -4); p.lerp(V(x + 6, y + 15, 26), off);
-    rideCam.position.copy(p); rideCam.up.set(0, 1, 0); rideCam.lookAt(V(x + 10 * Math.cos(around) * (1 - off), y, 0));
+    const x = mean((f) => f.at(t)[0]), y = mean((f) => f.at(t)[1]), p = V(0, 0), look = V(x, y); let off = 1 - smootherstep(x, S.x + 6, -48);
+    if (linear) {                                                // straight behind, low and a little to one side, so the camera passes under the mirror too
+      const c = Math.cos(S.down), s = Math.sin(S.down); p.set(x - 24 * c, y - 24 * s + 2, 7); look.set(x + 10 * c, y + 10 * s, 0);
+    } else {
+      let around = 0;
+      if (back.length) { const turn = mean((f) => f.tTurn), half = (turn - mean((f) => f.tMirror)) * .42; around = PI * smootherstep(t, turn - half, turn + half); }
+      const side = Math.sin(around), far = lerp(lerp(24, 36, around / PI), 14.5, side);
+      p.set(Math.min(x - far * Math.cos(around), M - 5), y + lerp(5, 3.5, side), far * side * .98);       // never past the back plate, which would hide the ions
+      const reach = Math.hypot(p.y, p.z), room = R - 3; if (p.x > -3 && reach > room) { p.y *= room / reach; p.z *= room / reach; }      // nor out through the rings
+      if (t > mean((f) => f.tMirror)) off = 0;
+      look.x += 10 * Math.cos(around) * (1 - off);
+    }
+    p.lerp(V(x + 6, y + 15, 26), off); look.lerp(V(x, y), off);       // start beside the pusher, and drop in behind the ions once they have left it
+    rideCam.position.copy(p); rideCam.up.set(0, 1, 0); rideCam.lookAt(look);
     if (rideCam.aspect !== w / h) { rideCam.aspect = w / h; rideCam.fov = w < h ? 88 : 68; rideCam.setViewOffset(w, h, 0, -h * .07, w, h); }       // a little low, clear of the panels
-
   }
   /** Get everything ready to draw one view. */
   function show(riding) { halves.visible = !riding; whole.visible = riding; for (const d of dots) d.material.uniforms.uSize.value = riding ? 6 * .55 : dotSize; return riding ? rideCam : cutCam; }
-  return { scene, setPaths, place, setBack, setNames, fit, ride, show, light(studio) { studio.mapping = THREE.EquirectangularReflectionMapping; scene.environment = studio; } };
+  return { scene, setPaths, setShown, place, setLinear, setNames, fit, ride, show, light(studio) { studio.mapping = THREE.EquirectangularReflectionMapping; scene.environment = studio; } };
 }

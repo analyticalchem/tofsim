@@ -37,28 +37,29 @@
   #names span { position: absolute; transform: translate(-50%, -50%); padding: 1px 8px; border-radius: 6px; background: rgba(8,8,8,.74); font-size: 14px; white-space: nowrap; } #names .above { transform: translate(-50%, calc(-100% - 6px)); }
   .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   #top { position: fixed; top: max(14px, env(safe-area-inset-top)); left: max(14px, env(safe-area-inset-left)); right: max(14px, env(safe-area-inset-right)); display: flex; gap: 10px; align-items: flex-start; pointer-events: none; } #top > * { pointer-events: auto; background: rgba(8,8,8,.74); border-radius: 10px; box-sizing: border-box; }
-  #results { padding: 8px 14px; } #results td { font-variant-numeric: tabular-nums; } #results tr:nth-child(3) > * { padding-top: 10px; } i.fast { box-shadow: inset 0 0 0 2.5px #fff; }
+  #results { padding: 8px 14px; } #results td { font-variant-numeric: tabular-nums; } #results tbody + tbody tr:first-child > * { padding-top: 10px; } i.fast { box-shadow: inset 0 0 0 2.5px #fff; }
   #charts { flex: 1; min-width: 0; max-width: 560px; padding: 0 14px; } #charts canvas { display: block; width: 100%; height: 150px; } #hill { height: 120px !important; } #charts h2 { font-size: 14px; font-weight: 600; margin: 4px 0 0; } #whole { margin: 4px 0 8px; min-height: 2.8em; }
   #settings { width: 280px; flex: none; margin-left: auto; padding: 0 14px; } #settings[open] { padding-bottom: 12px; } #settings .stack { margin-top: 5px; } #settings .stack input { min-height: 32px; }
   #past { margin: 2px 0 10px; }
   #paths { margin: 8px 0 4px; }
   #names .below { transform: translate(-50%, 6px); }
-  #where { color: #c9c7c1; }
+  #where { color: #c9c7c1; } .info span { white-space: nowrap; }
   @media (max-width: 1000px) { #top { flex-wrap: wrap; } #charts { order: 3; flex-basis: 100%; max-width: none; } }
   @media (max-width: 700px) { #top { display: block; } #results { font-size: 14px; padding: 6px 10px; } #charts { margin-top: 8px; } #charts canvas { height: 120px; } #hill { height: 100px !important; } th, td { white-space: nowrap; padding-right: 8px; }
     #settings { position: fixed; bottom: 165px; left: 14px; max-height: calc(100dvh - 340px); overflow-y: auto; } .bar { flex-wrap: wrap; justify-content: space-between; gap: 8px 6px; } .bar button, .bar select { font-size: 14px; padding: 0 7px; } #play { min-width: 54px; } .track { order: -1; flex-basis: 100%; } .word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
+  #results input { width: 22px; height: 22px; margin: 0; accent-color: #e8672f; } #results label { min-height: 36px; gap: 9px; } #results th i { margin-right: 4px; } #results :is(tr, tbody):has(input:not(:checked)) i { opacity: .3; }
   /* Clear view: only the controls along the bottom stay */
   .clear :is(#top, #names, .info) { display: none; }
 </style>
 <!-- ?v= tags: change all of them to a new value with every release so browsers fetch the new files. -->
 <script type="importmap">{ "imports": {
   "three": "./vendor/three/three.module.min.js",
-  "./js/charts.js": "./js/charts.js?v=20261225-2",
-  "./js/physics.js": "./js/physics.js?v=20261225-2",
-  "./js/post.js": "./js/post.js?v=20261225-2",
-  "./js/resolution.js": "./js/resolution.js?v=20261225-2",
-  "./js/scene.js": "./js/scene.js?v=20261225-2",
-  "./js/shaders.js": "./js/shaders.js?v=20261225-2"
+  "./js/charts.js": "./js/charts.js?v=20261225-4",
+  "./js/physics.js": "./js/physics.js?v=20261225-4",
+  "./js/post.js": "./js/post.js?v=20261225-4",
+  "./js/resolution.js": "./js/resolution.js?v=20261225-4",
+  "./js/scene.js": "./js/scene.js?v=20261225-4",
+  "./js/shaders.js": "./js/shaders.js?v=20261225-4"
 } }</script>
 </head>
 <body>
@@ -69,12 +70,14 @@
 <div id="top">
 <section id="results" aria-label="When each ion lands">
   <table>
-    <thead><tr><th scope="col">Ion</th><th scope="col">Starts with</th><th scope="col">Lands at</th></tr></thead>
+    <thead><tr><th scope="col">Show</th><th scope="col">Ion</th><th scope="col">Starts with</th><th scope="col">Lands at</th></tr></thead>
     <tbody>
-      <tr><th scope="row"><i style="--c:#6fb0ff"></i><span id="ion0"></span>, slow</th><td id="eV0"></td><td id="at0"></td></tr>
-      <tr><th scope="row"><i class="fast" style="--c:#6fb0ff"></i><span id="ion1"></span>, fast</th><td id="eV1"></td><td id="at1"></td></tr>
-      <tr><th scope="row"><i style="--c:#ff8a4a"></i><span id="ion2"></span>, slow</th><td id="eV2"></td><td id="at2"></td></tr>
-      <tr><th scope="row"><i class="fast" style="--c:#ff8a4a"></i><span id="ion3"></span>, fast</th><td id="eV3"></td><td id="at3"></td></tr>
+      <tr><th scope="rowgroup" rowspan="2"><label><input type="checkbox" id="show0" class="show" checked><span><span class="vh">Show </span><span id="ion0"></span></span></label></th><th scope="row"><i style="--c:#6fb0ff"></i> slow</th><td id="eV0"></td><td id="at0"></td></tr>
+      <tr><th scope="row"><i class="fast" style="--c:#6fb0ff"></i> fast</th><td id="eV1"></td><td id="at1"></td></tr>
+    </tbody>
+    <tbody>
+      <tr><th scope="rowgroup" rowspan="2"><label><input type="checkbox" id="show1" class="show" checked><span><span class="vh">Show </span><span id="ion1"></span></span></label></th><th scope="row"><i style="--c:#ff8a4a"></i> slow</th><td id="eV2"></td><td id="at2"></td></tr>
+      <tr><th scope="row"><i class="fast" style="--c:#ff8a4a"></i> fast</th><td id="eV3"></td><td id="at3"></td></tr>
     </tbody>
   </table>
   <p class="note" id="paths">Solid path: slow ions. Dashed path: fast ions.</p>
@@ -85,24 +88,24 @@
   <canvas id="spectrum" role="img" aria-label="Arrivals at the detector against time, one peak for each mass. The text below says how wide the peaks are."></canvas>
   <p class="note" id="whole"></p>
   <h2>Potential energy along the flight</h2>
-  <canvas id="hill" role="img" aria-label="Potential energy against position: a hill at the source that the ions roll down, flat ground, and a ramp in the mirror that they roll up and back down."></canvas>
-  <p class="note" id="past">On the way back, the ions pass above the source, not through it.</p>
+  <canvas id="hill" role="img" aria-label="Potential energy against position: a hill at the pusher that the ions start halfway up and roll down, flat ground, and in the reflectron a ramp that they roll up and back down."></canvas>
+  <p class="note" id="past">On the way back, the ions pass above the pusher, not through it.</p>
 </details>
 <details id="settings" open>
   <summary>Settings</summary>
   <label class="stack" for="example">Examples
     <select id="example">
       <option value="">Choose one to fly it</option>
-      <option value="focus">Mirror on: sharp peaks</option>
-      <option value="off">Mirror off: peaks overlap</option>
+      <option value="focus">Reflectron: sharp peaks</option>
+      <option value="off">Linear: broad peaks</option>
       <option value="high">Mirror voltage too high</option>
       <option value="low">Too low: fast ions go through</option>
-      <option value="close">m/z 100 and 101, mirror on</option>
-      <option value="closeOff">m/z 100 and 101, mirror off</option>
+      <option value="close">m/z 100 and 101, reflectron</option>
+      <option value="closeOff">m/z 100 and 101, linear</option>
     </select></label>
-  <fieldset><legend class="vh">Mirror</legend>
-    <label><input type="radio" name="mode" value="on" checked>Mirror on</label>
-    <label><input type="radio" name="mode" value="off">Mirror off</label></fieldset>
+  <fieldset><legend class="vh">Mode</legend>
+    <label><input type="radio" name="mode" value="on" checked>Reflectron</label>
+    <label><input type="radio" name="mode" value="off">Linear</label></fieldset>
   <div class="stack"><label for="volts">Mirror voltage</label><output id="voltsOut" for="volts"></output><input id="volts" type="range" min="700" max="1400" step="5"></div>
   <div class="stack"><label for="spread">Energy spread</label><output id="spreadOut" for="spread"></output><input id="spread" type="range" min="0" max="100" step="5"></div>
   <div class="stack"><label for="m0">First m/z</label><output id="m0Out" for="m0"></output><input id="m0" type="range" min="50" max="200" step="1"></div>
@@ -119,7 +122,7 @@
   </div>
   <label><span class="word">Playback</span> <select id="speed"><option value=".25">¼×</option><option value=".5">½×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select></label>
 </div>
-<script type="module" src="js/main.js?v=20261225-2"></script>
+<script type="module" src="js/main.js?v=20261225-4"></script>
 <script data-goatcounter="https://instrumentalteaching.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
 </body>
 </html>
