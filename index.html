@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Reflectron Time-of-Flight: Look Test</title>
+<meta name="description" content="Watch ions race through a reflectron time-of-flight mass spectrometer from the side, or ride with them.">
+<meta name="robots" content="noindex">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23111'/%3E%3Cpath d='M5 23 24 17 5 9' fill='none' stroke='%23c9c7c1' stroke-width='2.5'/%3E%3Ccircle cx='8' cy='10' r='3.5' fill='%236fb0ff'/%3E%3C/svg%3E">
+<style>
+  :root { --knob: 22px; color-scheme: dark; font: 16px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  html, body { margin: 0; height: 100%; background: #050505; color: #f2f1ee; overflow: hidden; }
+  #view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  #loading { position: fixed; inset: 0; display: grid; place-items: center; }
+  .bar { display: flex; align-items: flex-end; gap: 22px; position: fixed; left: 0; right: 0; bottom: 0; padding: 28px max(20px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left)); background: linear-gradient(transparent, rgba(0,0,0,.72) 45%); }
+  .track { flex: 1; min-width: 0; } .info { display: flex; justify-content: space-between; min-height: 1.4em; font-variant-numeric: tabular-nums; }
+  #pos { display: block; width: 100%; margin: 0; min-height: 44px; accent-color: #e8672f; }
+  button, select { font: inherit; color: inherit; min-height: 44px; border-radius: 8px; border: 1px solid #8a8884; background: #1d1c1b; padding: 0 14px; }
+  #play { min-width: 92px; background: #f2f1ee; color: #15181c; font-weight: 600; border-color: transparent; }
+  label { display: inline-flex; gap: 8px; align-items: center; min-height: 44px; }
+  input[type=range] { -webkit-appearance: none; appearance: none; background: none; --p: calc(var(--knob) / 2 + var(--f, 0) * (100% - var(--knob))); --track: linear-gradient(to right, #e8672f var(--p), #7a7772 var(--p)); }
+  input[type=range]::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: var(--track); }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: var(--knob); height: var(--knob); margin-top: calc(3px - var(--knob) / 2); border-radius: 50%; background: #e8672f; }
+  input[type=range]::-moz-range-track { height: 6px; border-radius: 3px; background: var(--track); }
+  input[type=range]::-moz-range-thumb { width: var(--knob); height: var(--knob); border: 0; border-radius: 50%; background: #e8672f; }
+  @media (pointer: coarse) { :root { --knob: 28px; } }
+  fieldset { border: 0; margin: 8px 0 0; padding: 0; } fieldset label { display: flex; min-height: 40px; } input[type=radio] { width: 20px; height: 20px; margin: 0; accent-color: #e8672f; } input:disabled { opacity: .35; }
+  :focus-visible { outline: 3px solid #ffb48f; outline-offset: 2px; }
+  table { border-collapse: collapse; } th, td { text-align: left; font-weight: 400; padding: 3px 14px 3px 0; } td:last-child, thead th:last-child { padding-right: 0; text-align: right; font-variant-numeric: tabular-nums; }
+  thead th { font-size: 14px; color: #c9c7c1; }
+  th i { display: inline-block; width: 12px; height: 12px; border-radius: 50%; background: var(--c); margin-right: 9px; }
+  summary { min-height: 44px; display: flex; align-items: center; font-weight: 600; cursor: pointer; } summary::before { content: "▸"; margin-right: 8px; } [open] > summary::before { content: "▾"; }
+  .stack { display: grid; grid-template-columns: 1fr auto; align-items: center; margin-top: 8px; min-height: 0; gap: 2px 8px; }
+  .stack label { min-height: 0; } .stack input, .stack select, .note { grid-column: 1 / -1; width: 100%; box-sizing: border-box; min-width: 0; }
+  .stack input { min-height: 36px; margin: 0; accent-color: #e8672f; } .note { font-size: 14px; color: #c9c7c1; } output { font-variant-numeric: tabular-nums; }
+  #names { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
+  #names span { position: absolute; transform: translate(-50%, -50%); padding: 1px 8px; border-radius: 6px; background: rgba(8,8,8,.74); font-size: 14px; white-space: nowrap; } #names .above { transform: translate(-50%, calc(-100% - 6px)); }
+  .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  #top { position: fixed; top: max(14px, env(safe-area-inset-top)); left: max(14px, env(safe-area-inset-left)); right: max(14px, env(safe-area-inset-right)); display: flex; gap: 10px; align-items: flex-start; pointer-events: none; } #top > * { pointer-events: auto; background: rgba(8,8,8,.74); border-radius: 10px; box-sizing: border-box; }
+  #results { padding: 8px 14px; } #results td { font-variant-numeric: tabular-nums; } #results tr:nth-child(3) > * { padding-top: 10px; } i.fast { box-shadow: inset 0 0 0 2.5px #fff; }
+  #charts { flex: 1; min-width: 0; max-width: 560px; padding: 0 14px; } #charts canvas { display: block; width: 100%; height: 150px; } #hill { height: 120px !important; } #charts h2 { font-size: 14px; font-weight: 600; margin: 4px 0 0; } #whole { margin: 4px 0 8px; min-height: 2.8em; }
+  #settings { width: 280px; flex: none; margin-left: auto; padding: 0 14px; } #settings[open] { padding-bottom: 12px; } #settings .stack { margin-top: 5px; } #settings .stack input { min-height: 32px; }
+  #past { margin: 2px 0 10px; }
+  #paths { margin: 8px 0 4px; }
+  #names .below { transform: translate(-50%, 6px); }
+  #where { color: #c9c7c1; }
+  @media (max-width: 1000px) { #top { flex-wrap: wrap; } #charts { order: 3; flex-basis: 100%; max-width: none; } }
+  @media (max-width: 700px) { #top { display: block; } #results { font-size: 14px; padding: 6px 10px; } #charts { margin-top: 8px; } #charts canvas { height: 120px; } #hill { height: 100px !important; } th, td { white-space: nowrap; padding-right: 8px; }
+    #settings { position: fixed; bottom: 165px; left: 14px; max-height: calc(100dvh - 340px); overflow-y: auto; } .bar { flex-wrap: wrap; justify-content: space-between; gap: 8px 6px; } .bar button, .bar select { font-size: 14px; padding: 0 7px; } #play { min-width: 54px; } .track { order: -1; flex-basis: 100%; } .word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
+  /* Clear view: only the controls along the bottom stay */
+  .clear :is(#top, #names, .info) { display: none; }
+</style>
+<!-- ?v= tags: change all of them to a new value with every release so browsers fetch the new files. -->
+<script type="importmap">{ "imports": {
+  "three": "./vendor/three/three.module.min.js",
+  "./js/charts.js": "./js/charts.js?v=20261225-2",
+  "./js/physics.js": "./js/physics.js?v=20261225-2",
+  "./js/post.js": "./js/post.js?v=20261225-2",
+  "./js/resolution.js": "./js/resolution.js?v=20261225-2",
+  "./js/scene.js": "./js/scene.js?v=20261225-2",
+  "./js/shaders.js": "./js/shaders.js?v=20261225-2"
+} }</script>
+</head>
+<body>
+<h1 class="vh">Reflectron Time-of-Flight: Look Test</h1>
+<canvas id="view" role="img" aria-label=""></canvas>
+<div id="names" aria-hidden="true"></div>
+<p id="loading">Loading…</p>
+<div id="top">
+<section id="results" aria-label="When each ion lands">
+  <table>
+    <thead><tr><th scope="col">Ion</th><th scope="col">Starts with</th><th scope="col">Lands at</th></tr></thead>
+    <tbody>
+      <tr><th scope="row"><i style="--c:#6fb0ff"></i><span id="ion0"></span>, slow</th><td id="eV0"></td><td id="at0"></td></tr>
+      <tr><th scope="row"><i class="fast" style="--c:#6fb0ff"></i><span id="ion1"></span>, fast</th><td id="eV1"></td><td id="at1"></td></tr>
+      <tr><th scope="row"><i style="--c:#ff8a4a"></i><span id="ion2"></span>, slow</th><td id="eV2"></td><td id="at2"></td></tr>
+      <tr><th scope="row"><i class="fast" style="--c:#ff8a4a"></i><span id="ion3"></span>, fast</th><td id="eV3"></td><td id="at3"></td></tr>
+    </tbody>
+  </table>
+  <p class="note" id="paths">Solid path: slow ions. Dashed path: fast ions.</p>
+</section>
+<details id="charts" open>
+  <summary>Arrivals and energy</summary>
+  <h2>Whole beam at the detector</h2>
+  <canvas id="spectrum" role="img" aria-label="Arrivals at the detector against time, one peak for each mass. The text below says how wide the peaks are."></canvas>
+  <p class="note" id="whole"></p>
+  <h2>Potential energy along the flight</h2>
+  <canvas id="hill" role="img" aria-label="Potential energy against position: a hill at the source that the ions roll down, flat ground, and a ramp in the mirror that they roll up and back down."></canvas>
+  <p class="note" id="past">On the way back, the ions pass above the source, not through it.</p>
+</details>
+<details id="settings" open>
+  <summary>Settings</summary>
+  <label class="stack" for="example">Examples
+    <select id="example">
+      <option value="">Choose one to fly it</option>
+      <option value="focus">Mirror on: sharp peaks</option>
+      <option value="off">Mirror off: peaks overlap</option>
+      <option value="high">Mirror voltage too high</option>
+      <option value="low">Too low: fast ions go through</option>
+      <option value="close">m/z 100 and 101, mirror on</option>
+      <option value="closeOff">m/z 100 and 101, mirror off</option>
+    </select></label>
+  <fieldset><legend class="vh">Mirror</legend>
+    <label><input type="radio" name="mode" value="on" checked>Mirror on</label>
+    <label><input type="radio" name="mode" value="off">Mirror off</label></fieldset>
+  <div class="stack"><label for="volts">Mirror voltage</label><output id="voltsOut" for="volts"></output><input id="volts" type="range" min="700" max="1400" step="5"></div>
+  <div class="stack"><label for="spread">Energy spread</label><output id="spreadOut" for="spread"></output><input id="spread" type="range" min="0" max="100" step="5"></div>
+  <div class="stack"><label for="m0">First m/z</label><output id="m0Out" for="m0"></output><input id="m0" type="range" min="50" max="200" step="1"></div>
+  <div class="stack"><label for="m1">Second m/z</label><output id="m1Out" for="m1"></output><input id="m1" type="range" min="50" max="200" step="1"></div>
+</details>
+</div>
+<div class="bar" id="bar">
+  <button id="play" type="button">Fly</button>
+  <button id="swap" type="button">Ride view</button>
+  <button id="panels" type="button">Hide panels</button>
+  <div class="track">
+    <div class="info"><span id="where"></span><span id="clock"></span></div>
+    <input id="pos" type="range" min="0" max="15" step="0.001" value="0" aria-label="Time in the flight">
+  </div>
+  <label><span class="word">Playback</span> <select id="speed"><option value=".25">¼×</option><option value=".5">½×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select></label>
+</div>
+<script type="module" src="js/main.js?v=20261225-2"></script>
+<script data-goatcounter="https://instrumentalteaching.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
+</body>
+</html>
